@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caisse OK ?</title>
+<meta name="description" content="Diagnostic rapide de la caisse : imprimantes ticket, boîte noire et connexion, avec la marche à suivre en cas de panne.">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-dR3ilROVuYFijpbtr83ZgFJ10yAK1nnyU4okJKQ0gwU='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https: http:; base-uri 'none'; form-action 'none'">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#141414);--card:light-dark(#fff,#1f1f1f);--ink:light-dark(#151515,#f1f1f1);--mute:light-dark(#5d5d5d,#a8a8a8);--line:light-dark(#e2ded7,#333);--ok:#178a4c;--warn:#c27a00;--bad:#d1342b;--brand:#714b67;--wa:#1f9d55}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:clamp(32px,7vw,46px);line-height:1.05;margin:8px 0 4px;font-weight:800}
+h2{font-size:22px;margin:0 0 6px}
+p{margin:6px 0}
+.mute{color:var(--mute)}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:14px;padding:12px 18px;min-height:48px;cursor:pointer;background:var(--card);color:var(--ink);border:2px solid var(--line);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:12px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.site{font-weight:600;color:var(--brand)}
+#go{width:100%;font-size:24px;min-height:84px;border-radius:20px;margin:16px 0 4px}
+#go[disabled]{opacity:.7}
+</style>
+<header>
+  <div>
+    <div class="site" id="siteName"></div>
+    <h1>Caisse OK ?</h1>
+    <p class="mute" id="intro">Un ticket ne sort pas ? Appuyez sur le bouton : on vérifie les appareils et on vous dit quoi faire.</p>
+  </div>
+</header>
+
+<section id="runView" hidden>
+  <button id="go" class="primary">Tester la caisse</button>
+  <p class="mute" id="wifiHint"></p>
+  <div id="summary"></div>
+  <div id="results"></div>
+  <div id="env"></div>
+</section>
+
+<style>
+.res{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:start}
+.dot{width:22px;height:22px;border-radius:50%;margin-top:4px;background:var(--line)}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}.dot.run{background:var(--mute);animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.3}}
+.res h3{margin:0;font-size:19px}
+.state{font-weight:700}.state.ok{color:var(--ok)}.state.warn{color:var(--warn)}.state.bad{color:var(--bad)}
+.res ol{margin:8px 0 4px;padding-left:22px}.res li{margin:4px 0}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.big{border-width:3px;padding:22px}
+.big.ok{border-color:var(--ok)}.big.bad{border-color:var(--bad)}.big.warn{border-color:var(--warn)}
+.envrow{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
+.envrow:first-of-type{border-top:0}
+.envrow b{min-width:8.5em;font-weight:600}
+.envrow .dot{width:12px;height:12px;flex:none;margin:0}
+</style>
+
+<section id="support" class="card" hidden>
+  <h2>Toujours bloqué ?</h2>
+  <p>Écrivez au support sur WhatsApp. Le message contient déjà le résultat des tests : vous n'avez qu'à l'envoyer.</p>
+  <div class="acts">
+    <a id="wa" class="btn" style="background:var(--wa);color:#fff;border-color:var(--wa)" target="_blank" rel="noopener">Écrire au support sur WhatsApp</a>
+  </div>
+  <p class="mute">WhatsApp uniquement : 0470 25 88 87</p>
+</section>
+
+<style>
+#setupView label{display:block;font-weight:600;margin:12px 0 4px}
+input,select{font:inherit;font-size:16px;width:100%;padding:10px 12px;min-height:46px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) minmax(0,1.2fr) auto;gap:8px;margin:8px 0;align-items:center}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row input:last-of-type{grid-column:1/2}}
+#qr{background:#fff;padding:12px;border-radius:12px;display:inline-block;margin-top:12px}
+#link{font-size:14px;word-break:break-all}
+footer{margin-top:28px;text-align:center}
+footer button{background:none;border:0;color:var(--mute);font-weight:400;font-size:15px;text-decoration:underline}
+</style>
+
+<section id="setupView" hidden>
+  <div class="card">
+    <h2>Configurer un site</h2>
+    <p class="mute">À faire une fois, à l'installation. Ouvrez ensuite le lien généré sur chaque tablette, puis Chrome ⋮ → « Ajouter à l'écran d'accueil ». Le QR code peut être collé près de la caisse.</p>
+    <label for="fSite">Nom du site</label>
+    <input id="fSite" placeholder="Ex. Brasserie du Parc">
+    <label for="fWifi">Wi-Fi de la caisse (affiché comme rappel)</label>
+    <input id="fWifi" placeholder="Ex. CAISSE-5G">
+    <label>Appareils</label>
+    <p class="mute" style="font-size:15px">Imprimante : adresse IP. Boîte noire : adresse IP (ajoutez http:// devant si elle n'est pas en https). Serveur Odoo : adresse de la base, ex. client.odoo.com.</p>
+    <div id="rows"></div>
+    <div class="acts">
+      <button id="addRow">+ Ajouter un appareil</button>
+      <button id="gen" class="primary">Générer le lien</button>
+    </div>
+    <div id="out" hidden>
+      <label>Lien du site</label>
+      <div id="link"></div>
+      <div class="acts">
+        <button id="copy">Copier le lien</button>
+        <a id="open" class="btn">Ouvrir le test</a>
+      </div>
+      <div id="qr"></div>
+    </div>
+  </div>
+</section>
+
+<footer><button id="toSetup">Espace installateur</button></footer>
+</main>
+
+<script>
+{
+const SUPPORT = '32470258887';
+const TIMEOUT = 7000;
+const TYPES = {p:'Imprimante', b:'Boîte noire', o:'Serveur Odoo'};
+const $ = s => document.querySelector(s);
+const IOS = /iPad|iPhone/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && 'ontouchend' in document);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- configuration (dans le lien, gardée sur la tablette) ---------- */
+const b64e = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0))));
+/* Validation stricte : seules des adresses IP privées sont acceptées pour les appareils,
+   un nom de domaine simple pour le serveur Odoo. Tout le reste est rejeté. */
+const PRIV = ip => { const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/); if (!m) return false;
+  const [a, b] = [+m[1], +m[2]]; if (m.slice(1).some(x => +x > 255)) return false;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168); };
+function validAddr(t, a){
+  a = String(a || '').trim().replace(/\/+$/, '');
+  if (t === 'o') return /^(?=.{4,253}$)([a-z0-9](-?[a-z0-9])*\.)+[a-z]{2,}$/i.test(a.replace(/^https:\/\//i, '')) ? a.replace(/^https:\/\//i, '') : null;
+  const m = a.match(/^(?:(https?):\/\/)?([\d.]+)(?::(\d{1,5}))?$/i);
+  if (!m || !PRIV(m[2]) || (m[3] && +m[3] > 65535)) return null;
+  if (t === 'p' && m[1] && m[1].toLowerCase() !== 'https') return null;
+  return (t === 'b' && m[1] ? m[1].toLowerCase() + '://' : '') + m[2] + (m[3] ? ':' + m[3] : '');
+}
+const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
+function sanitize(c){
+  if (!c || typeof c !== 'object' || !Array.isArray(c.devices)) return null;
+  const devices = c.devices.slice(0, 20).map(d => {
+    if (!d || !Object.hasOwn(TYPES, d.t)) return null;
+    const a = validAddr(d.t, d.a); return a ? {t: d.t, n: str(d.n, 40), a} : null;
+  }).filter(Boolean);
+  return devices.length ? {site: str(c.site, 60), wifi: str(c.wifi, 60), devices} : null;
+}
+let mem = null;
+function loadConfig(){
+  const m = location.hash.match(/^#c=([\w-]{1,4000})$/);
+  if (m) {
+    let c = null; try { c = sanitize(b64d(m[1])); } catch(e){}
+    if (c) { try { localStorage.setItem('caisseok', JSON.stringify(c)); } catch(e){} }
+    // on retire la configuration de la barre d'adresse et de l'historique
+    history.replaceState(null, '', location.pathname);
+    if (c) return (mem = c);
+  }
+  try { const s = localStorage.getItem('caisseok'); if (s) return sanitize(JSON.parse(s)); } catch(e){}
+  return mem;
+}
+let cfg = loadConfig();
+
+/* ---------- outils ---------- */
+const clean = a => String(a||'').trim().replace(/\/+$/,'');
+const hostOf = a => clean(a).replace(/^https?:\/\//i,'');
+async function timed(url, opts){
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), TIMEOUT); const t0 = performance.now();
+  try { const r = await fetch(url, {...opts, signal: ctl.signal, cache:'no-store'}); return {ok:true, r}; }
+  catch(e){ return {ok:false, timeout: e.name === 'AbortError', ms: performance.now() - t0}; }
+  finally { clearTimeout(t); }
+}
+async function lnaState(){
+  if (!navigator.permissions) return 'inconnu';
+  for (const name of ['local-network-access','local-network']) {
+    try { return (await navigator.permissions.query({name})).state; } catch(e){}
+  }
+  return 'inconnu';
+}
+const env = s => `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print">${s}</epos-print></s:Body></s:Envelope>`;
+function epos(ip, inner){
+  return timed(`https://${ip}/cgi-bin/epos/service.cgi?devid=local_printer&timeout=10000`, {
+    method:'POST', body: env(inner), targetAddressSpace:'local',
+    headers:{'Content-Type':'text/xml; charset=utf-8','If-Modified-Since':'Thu, 01 Jan 1970 00:00:00 GMT','SOAPAction':'""'}
+  });
+}
+
+/* ---------- textes d'aide (repris du guide de première ligne) ---------- */
+const wifi = () => cfg?.wifi ? `Vérifiez que la tablette est bien sur le Wi-Fi « ${esc(cfg.wifi)} » (Paramètres → Wi-Fi).` : 'Vérifiez que la tablette est sur le Wi-Fi de la caisse, pas sur le Wi-Fi invités (Paramètres → Wi-Fi).';
+const HELP = {
+  noResp: d => [
+    `Vérifiez que ${d.t === 'p' ? "l'imprimante" : 'la boîte noire'} est allumée${d.t === 'p' ? ' (voyant bleu Power allumé fixe)' : ''}.`,
+    'Vérifiez que le câble réseau est bien clipsé des deux côtés : sur l\'appareil et sur le switch ou la box.',
+    wifi(),
+    'Éteignez l\'appareil, attendez 10 secondes, rallumez-le, attendez 1 minute puis appuyez sur « Retester ».'],
+  blocked: d => [
+    `Appuyez sur « Ouvrir ${d.t === 'p' ? "l'imprimante" : "l'appareil"} » ci-dessous.`,
+    'Si Chrome affiche un avertissement de sécurité : « Paramètres avancés » puis « Continuer vers le site ». C\'est normal, et nécessaire pour que la caisse puisse imprimer.',
+    'Si Chrome demande l\'accès aux appareils du réseau local : « Autoriser ».',
+    'Revenez sur cette page et appuyez sur « Retester ».',
+    'Si la page ne s\'ouvre pas du tout : l\'adresse a sans doute changé, contactez le support.'],
+  lna: () => [
+    'Chrome bloque l\'accès aux appareils du réseau local.',
+    'Appuyez sur l\'icône à gauche de l\'adresse, en haut de Chrome → « Autorisations » ou « Paramètres du site » → « Appareils du réseau local » → « Autoriser » (le nom peut varier légèrement).',
+    'Faites la même chose sur la page de la caisse Odoo.',
+    'Appuyez sur « Retester ».'],
+  paper: () => ['Ouvrez le capot, remettez un rouleau de papier, refermez bien le capot jusqu\'au clic.'],
+  near: () => ['Le rouleau est presque fini : préparez-en un pour le remplacer bientôt.'],
+  cover: () => ['Refermez bien le capot jusqu\'au clic.', 'Vérifiez qu\'aucun papier n\'est coincé.'],
+  cutter: () => ['Du papier est sans doute coincé au niveau de la coupe : ouvrez le capot, retirez le papier coincé, refermez.', 'Si le capot ne s\'ouvre pas : éteignez l\'imprimante, attendez 10 secondes, rallumez-la.'],
+  error: () => ['Éteignez l\'imprimante, attendez 10 secondes, rallumez-la, puis appuyez sur « Retester ».', 'Si l\'erreur revient, contactez le support.']
+};
+
+/* ---------- tests ---------- */
+function readStatus(txt){
+  const x = new DOMParser().parseFromString(txt, 'text/xml').getElementsByTagName('response')[0];
+  if (!x) return null;
+  return {success: x.getAttribute('success') === 'true', code: x.getAttribute('code') || '', status: (parseInt(x.getAttribute('status') || '0', 10) >>> 0)};
+}
+async function failure(d, res, lna){
+  if (res.timeout) return {lvl:'bad', state:'Ne répond pas', steps: HELP.noResp(d)};
+  if (lna === 'denied') return {lvl:'bad', state:'Bloqué par Chrome', steps: HELP.lna()};
+  return {lvl:'bad', state:'Connexion refusée', steps: HELP.blocked(d), open:true};
+}
+async function testPrinter(d, lna){
+  const ip = hostOf(d.a);
+  const res = await epos(ip, '');
+  if (!res.ok) return failure(d, res, lna);
+  if (res.r.status === 404) return {lvl:'bad', state:'Répond, mais pas comme une imprimante ePOS', steps:['L\'adresse répond mais ce n\'est pas (ou plus) l\'imprimante attendue.', 'Contactez le support.']};
+  const st = readStatus(await res.r.text());
+  if (!st) return {lvl:'warn', state:'Répond (état illisible)', steps:['L\'imprimante répond. Faites un ticket de test pour vérifier.'], print:true};
+  const s = st.status, c = st.code;
+  if (c === 'EPTR_REC_EMPTY' || s & 0x80000) return {lvl:'bad', state:'Plus de papier', steps: HELP.paper()};
+  if (c === 'EPTR_COVER_OPEN' || s & 0x20) return {lvl:'bad', state:'Capot ouvert', steps: HELP.cover()};
+  if (c === 'EPTR_AUTOCUTTER' || s & 0x800) return {lvl:'bad', state:'Papier coincé (coupe)', steps: HELP.cutter()};
+  if (c === 'EPTR_MECHANICAL' || c === 'EPTR_UNRECOVERABLE' || s & 0x2400) return {lvl:'bad', state:'Erreur de l\'imprimante', steps: HELP.error()};
+  if (c === 'DeviceNotFound') return {lvl:'bad', state:'Imprimante interne introuvable', steps: HELP.error()};
+  if (s & 0x8 && !(s & 0x2)) return {lvl:'bad', state:'Hors ligne', steps: HELP.error()};
+  if (s & 0x20000) return {lvl:'warn', state:'OK, papier presque fini', steps: HELP.near(), print:true};
+  return {lvl:'ok', state:'OK', print:true};
+}
+async function testBox(d, lna){
+  const a = clean(d.a); const url = /^https?:\/\//i.test(a) ? a + '/' : `https://${a}/`;
+  const res = await timed(url, {mode:'no-cors', targetAddressSpace:'local'});
+  if (res.ok) return {lvl:'ok', state:'Répond', steps:['La boîte noire répond sur le réseau. Si un voyant est rouge, suivez la fiche « Boîte noire » du guide.']};
+  return failure(d, res, lna);
+}
+async function testOdoo(d){
+  const url = `https://${hostOf(d.a)}/web/login`;
+  const res = await timed(url, {mode:'no-cors'});
+  if (res.ok) return {lvl:'ok', state:'Joignable'};
+  return {lvl:'bad', state:'Injoignable', steps:['La tablette n\'arrive pas à joindre la base Odoo.', 'Vérifiez la connexion Internet du site (box allumée, autres appareils connectés ?).', wifi()]};
+}
+
+/* Sur iPad, Safari bloque l'accès direct aux appareils du réseau local : c'est Printer POS Bridge qui imprime. */
+const IPAD = d => ({lvl:'warn', state:'Non testable depuis un iPad', steps: d.t === 'p'
+  ? ['Sur iPad, le navigateur ne peut pas contacter l\'imprimante directement : c\'est l\'app Printer POS Bridge qui s\'en charge.', 'Ouvrez Printer POS Bridge et vérifiez que l\'imprimante y apparaît comme connectée.', 'Pour tester l\'imprimante elle-même, lancez ce test depuis une tablette Android ou un PC du même réseau.']
+  : ['Sur iPad, le navigateur ne peut pas contacter la boîte noire directement.', 'Lancez ce test depuis une tablette Android ou un PC du même réseau, ou suivez la fiche « Boîte noire » du guide (voyants).']});
+
+/* ---------- environnement ---------- */
+async function envChecks(lna){
+  const rows = [];
+  const ua = navigator.userAgent, android = /Android/i.test(ua), ios = IOS;
+  const cv = (ua.match(/Chrome\/(\d+)/) || [])[1];
+  // Internet + heure : on interroge le serveur de cette page
+  const r = await timed(location.pathname + '?t=' + Date.now(), {method:'HEAD'});
+  if (!navigator.onLine || !r.ok) rows.push({k:'Internet', lvl:'bad', v:'Pas de connexion Internet depuis la tablette. ' + wifi().replace(/<[^>]+>/g,'')});
+  else {
+    rows.push({k:'Internet', lvl:'ok', v:'Connecté'});
+    const dh = r.r.headers.get('Date');
+    if (dh) {
+      const diff = Math.round((Date.now() - new Date(dh).getTime()) / 60000);
+      rows.push(Math.abs(diff) > 2
+        ? {k:'Date et heure', lvl:'bad', v:`La tablette a ${Math.abs(diff)} min d'écart. Activez la date et l'heure automatiques et vérifiez le fuseau horaire (nécessaire pour la boîte noire).`}
+        : {k:'Date et heure', lvl:'ok', v:'Correctes'});
+    }
+  }
+  if (cv) {
+    const v = +cv;
+    rows.push(android && v < 142
+      ? {k:'Chrome', lvl:'bad', v:`Version ${v} : trop ancienne (minimum 142). Mettez Chrome à jour depuis le Play Store.`}
+      : {k:'Navigateur', lvl:'ok', v:`Chrome ${v}`});
+  } else rows.push({k:'Navigateur', lvl:'ok', v: ios ? 'iPad / Safari' : 'Autre navigateur'});
+  if (lna !== 'inconnu') rows.push({k:'Réseau local', lvl: lna === 'denied' ? 'bad' : 'ok', v: lna === 'granted' ? 'Autorisé' : lna === 'denied' ? 'Refusé dans Chrome (voir les étapes ci-dessus)' : 'Chrome demandera l\'autorisation : appuyez sur « Autoriser »'});
+  return rows;
+}
+
+/* ---------- affichage ---------- */
+let last = [];
+function card(d, r, i){
+  const name = `${TYPES[d.t]}${d.n ? ' · ' + esc(d.n) : ''}`;
+  if (!r) return `<div class="card res"><span class="dot run"></span><div><h3>${name}</h3><span class="mute">Test en cours…</span></div></div>`;
+  const acts = [];
+  if (r.open) acts.push(`<a class="btn" href="https://${esc(hostOf(d.a))}/" target="_blank" rel="noopener">Ouvrir ${d.t === 'p' ? "l'imprimante" : "l'appareil"}</a>`);
+  if (r.print) acts.push(`<button data-print="${i}">Imprimer un ticket de test</button>`);
+  if (r.lvl !== 'ok') acts.push(`<button data-retest="1">Retester</button>`);
+  return `<div class="card res"><span class="dot ${r.lvl}"></span><div>
+    <h3>${name}</h3><span class="state ${r.lvl}">${esc(r.state)}</span> <span class="mute">${esc(hostOf(d.a))}</span>
+    ${r.steps ? `<ol>${r.steps.map(s => `<li>${s}</li>`).join('')}</ol>` : ''}
+    ${r.msg ? `<p>${esc(r.msg)}</p>` : ''}
+    ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}</div></div>`;
+}
+function summary(results, envRows){
+  const bad = results.filter(r => r.lvl === 'bad').length + envRows.filter(r => r.lvl === 'bad').length;
+  if (bad) return `<div class="card big bad"><h2>${bad === 1 ? 'Un problème trouvé' : bad + ' problèmes trouvés'}</h2><p>Suivez les étapes de l'appareil en rouge, une à la fois, puis appuyez sur « Retester ».</p></div>`;
+  return `<div class="card big ok"><h2>Tout répond</h2><p>Si la caisse n'imprime toujours pas :</p><ol style="margin:6px 0;padding-left:22px">
+    <li>Terminez la vente en cours, fermez complètement Chrome et relancez la caisse.</li>
+    <li>Toujours rien : dans Chrome ⋮ → Historique → Effacer les données de navigation → période « Toutes les périodes » → cochez <b>uniquement</b> « Images et fichiers en cache » (pas les cookies) → Effacer. Relancez la caisse.</li>
+    <li>Toujours rien : contactez le support ci-dessous.</li></ol></div>`;
+}
+function waLink(results, envRows){
+  const lines = [`Caisse OK ? – ${cfg?.site || 'site'}`, new Date().toLocaleString('fr-BE'), ''];
+  cfg.devices.forEach((d, i) => { const r = results[i]; lines.push(`${TYPES[d.t]}${d.n ? ' ' + d.n : ''} (${hostOf(d.a)}) : ${r ? r.state : '?'}`); });
+  envRows.forEach(r => lines.push(`${r.k} : ${r.v}`));
+  lines.push('', navigator.userAgent);
+  $('#wa').href = `https://wa.me/${SUPPORT}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+async function run(){
+  const btn = $('#go'); btn.disabled = true; btn.textContent = 'Test en cours…';
+  $('#summary').innerHTML = ''; $('#env').innerHTML = '';
+  const devs = cfg.devices; const results = new Array(devs.length);
+  const paint = () => $('#results').innerHTML = devs.map((d, i) => card(d, results[i], i)).join('');
+  paint();
+  const lna = await lnaState();
+  await Promise.all(devs.map(async (d, i) => {
+    try { results[i] = IOS && d.t !== 'o' ? IPAD(d) : await (d.t === 'p' ? testPrinter(d, lna) : d.t === 'b' ? testBox(d, lna) : testOdoo(d)); }
+    catch(e){ results[i] = {lvl:'bad', state:'Erreur du test', msg: String(e)}; }
+    paint();
+  }));
+  const envRows = await envChecks(await lnaState());
+  last = results;
+  $('#env').innerHTML = `<div class="card"><h2 style="font-size:18px">Tablette</h2>${envRows.map(r => `<div class="envrow"><span class="dot ${r.lvl}"></span><b>${esc(r.k)}</b><span>${esc(r.v)}</span></div>`).join('')}</div>`;
+  $('#summary').innerHTML = summary(results, envRows);
+  waLink(results, envRows); $('#support').hidden = false;
+  btn.disabled = false; btn.textContent = 'Retester';
+  $('#summary').scrollIntoView({behavior:'smooth', block:'start'});
+}
+async function testPrint(i){
+  const d = cfg.devices[i];
+  const msg = `CAISSE OK ?&#10;Test ${esc(d.n || 'imprimante')}&#10;${new Date().toLocaleString('fr-BE')}&#10;`;
+  const res = await epos(hostOf(d.a), `<text align="center"/><text dw="true" dh="true">TEST OK&#10;</text><text dw="false" dh="false">${msg}</text><feed line="3"/><cut type="feed"/>`);
+  let ok = false;
+  if (res.ok) { const st = readStatus(await res.r.text()); ok = !!st?.success; }
+  last[i] = ok ? {lvl:'ok', state:'Ticket de test envoyé', print:true, steps:['Un ticket « TEST OK » doit sortir. S\'il sort, l\'imprimante fonctionne : relancez la caisse.']}
+               : {lvl:'bad', state:'Le ticket de test a échoué', steps: HELP.error()};
+  $('#results').innerHTML = cfg.devices.map((d, j) => card(d, last[j], j)).join('');
+}
+
+/* ---------- espace installateur ---------- */
+function rowHTML(d = {t:'p', n:'', a:''}){
+  return `<div class="row"><select aria-label="Type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${k === d.t ? ' selected' : ''}>${v}</option>`).join('')}</select>
+    <input aria-label="Nom" placeholder="Nom (ex. Cuisine)" value="${esc(d.n)}"><input aria-label="Adresse" placeholder="192.168.1.50" value="${esc(d.a)}" inputmode="url" autocapitalize="off">
+    <button aria-label="Supprimer" data-del>✕</button></div>`;
+}
+function showSetup(){
+  cfg = loadConfig();
+  $('#runView').hidden = true; $('#support').hidden = true; $('#setupView').hidden = false; $('#toSetup').hidden = true;
+  $('#fSite').value = cfg?.site || ''; $('#fWifi').value = cfg?.wifi || '';
+  $('#rows').innerHTML = (cfg?.devices?.length ? cfg.devices : [{t:'p', n:'Caisse', a:''}, {t:'p', n:'Cuisine', a:''}, {t:'b', n:'', a:''}]).map(rowHTML).join('');
+}
+let qrLib;
+function loadQR(){
+  return qrLib ||= new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'qrcode.min.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+}
+async function generate(){
+  let bad = 0; const devices = [];
+  for (const r of document.querySelectorAll('#rows .row')) {
+    const t = r.querySelector('select').value, [nI, aI] = r.querySelectorAll('input'); aI.style.borderColor = '';
+    if (!aI.value.trim()) continue;
+    const a = validAddr(t, aI.value);
+    if (!a) { aI.style.borderColor = 'var(--bad)'; bad++; continue; }
+    devices.push({t, n: nI.value.trim().slice(0, 40), a});
+  }
+  if (bad || !devices.length) { $('#out').hidden = false; $('#link').textContent = bad ? 'Adresse refusée (en rouge) : utilisez une IP locale (192.168.x.x, 10.x.x.x ou 172.16-31.x.x), ou un nom de domaine pour le serveur Odoo.' : 'Ajoutez au moins un appareil.'; $('#qr').innerHTML = ''; return; }
+  const c = {site: $('#fSite').value.trim().slice(0, 60), wifi: $('#fWifi').value.trim().slice(0, 60), devices};
+  const url = location.origin + location.pathname + '#c=' + b64e(c);
+  $('#out').hidden = false; $('#link').textContent = url; $('#open').href = url;
+  const q = $('#qr'); q.innerHTML = '';
+  try { await loadQR(); new QRCode(q, {text: url, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M}); }
+  catch(e){ q.textContent = 'QR code indisponible (fichier qrcode.min.js absent) : utilisez le lien.'; }
+}
+
+/* ---------- démarrage ---------- */
+function start(){
+  cfg = loadConfig();
+  $('#setupView').hidden = true; $('#toSetup').hidden = false;
+  if (!cfg || !cfg.devices?.length) {
+    $('#intro').textContent = 'Ce site n\'est pas encore configuré. Demandez à votre installateur le lien ou le QR code de votre caisse.';
+    $('#runView').hidden = true; return;
+  }
+  $('#siteName').textContent = cfg.site || '';
+  $('#wifiHint').textContent = cfg.wifi ? `Wi-Fi de la caisse : ${cfg.wifi}` : '';
+  $('#runView').hidden = false;
+}
+$('#go').addEventListener('click', run);
+$('#results').addEventListener('click', e => {
+  const p = e.target.closest('[data-print]'); if (p) { p.disabled = true; p.textContent = 'Envoi…'; testPrint(+p.dataset.print); }
+  if (e.target.closest('[data-retest]')) run();
+});
+$('#toSetup').addEventListener('click', showSetup);
+$('#addRow').addEventListener('click', () => $('#rows').insertAdjacentHTML('beforeend', rowHTML()));
+$('#rows').addEventListener('click', e => { if (e.target.closest('[data-del]')) e.target.closest('.row').remove(); });
+$('#gen').addEventListener('click', generate);
+$('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#link').textContent); $('#copy').textContent = 'Copié ✓'; } catch(e){ $('#copy').textContent = 'Copie impossible : sélectionnez le lien'; } });
+const route = () => location.hash === '#setup' ? showSetup() : start();
+window.addEventListener('hashchange', route);
+route();
+}
+</script>
+</body>
+</html>
