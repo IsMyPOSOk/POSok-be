@@ -6,7 +6,7 @@
 <title>Caisse OK ?</title>
 <meta name="description" content="Diagnostic rapide de la caisse : imprimantes ticket, boîte noire et connexion, avec la marche à suivre en cas de panne.">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-dR3ilROVuYFijpbtr83ZgFJ10yAK1nnyU4okJKQ0gwU='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https: http:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qJ6qzHlShCbpjfgdFKp3cchhRakJkZYfee525jWXBUQ='; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https: http:; base-uri 'none'; form-action 'none'">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#141414);--card:light-dark(#fff,#1f1f1f);--ink:light-dark(#151515,#f1f1f1);--mute:light-dark(#5d5d5d,#a8a8a8);--line:light-dark(#e2ded7,#333);--ok:#178a4c;--warn:#c27a00;--bad:#d1342b;--brand:#714b67;--wa:#1f9d55}
 *{box-sizing:border-box;min-width:0}
@@ -60,6 +60,14 @@ header{display:flex;justify-content:space-between;align-items:flex-start;gap:12p
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .big{border-width:3px;padding:22px}
 .big.ok{border-color:var(--ok)}.big.bad{border-color:var(--bad)}.big.warn{border-color:var(--warn)}
+.guide{margin-top:12px;padding:14px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
+.guide.end{border-color:var(--bad)}
+.gk{font-size:14px;font-weight:700;color:var(--brand)}
+.gt{font-size:18px;margin:4px 0}.gt ol{font-size:16px;margin:6px 0;padding-left:22px}
+.guide input{max-width:16em}
+.ph{display:block;max-width:100%;max-height:260px;border-radius:12px;margin:10px 0}
+.wa{background:var(--wa);color:#fff;border-color:var(--wa)}
+.solved{color:var(--ok);font-weight:700;margin:8px 0 0}
 .envrow{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
 .envrow:first-of-type{border-top:0}
 .envrow b{min-width:8.5em;font-weight:600}
@@ -94,8 +102,10 @@ footer button{background:none;border:0;color:var(--mute);font-weight:400;font-si
     <input id="fSite" placeholder="Ex. Brasserie du Parc">
     <label for="fWifi">Wi-Fi de la caisse (affiché comme rappel)</label>
     <input id="fWifi" placeholder="Ex. CAISSE-5G">
+    <label for="fExtra">Équipements particuliers (non testés, transmis au support)</label>
+    <input id="fExtra" maxlength="120" placeholder="Ex. CashDro au comptoir, Glory en salle">
     <label>Appareils</label>
-    <p class="mute" style="font-size:15px">Imprimante : adresse IP. Boîte noire : adresse IP (ajoutez http:// devant si elle n'est pas en https). Serveur Odoo : adresse de la base, ex. client.odoo.com.</p>
+    <p class="mute" style="font-size:15px">Imprimante : adresse IP. Boîte noire : adresse IP (ajoutez http:// devant si elle n'est pas en https). Serveur Odoo : adresse de la base (ex. client.odoo.com), ou collez simplement l'URL copiée depuis le navigateur.</p>
     <div id="rows"></div>
     <div class="acts">
       <button id="addRow">+ Ajouter un appareil</button>
@@ -135,7 +145,11 @@ const PRIV = ip => { const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168); };
 function validAddr(t, a){
   a = String(a || '').trim().replace(/\/+$/, '');
-  if (t === 'o') return /^(?=.{4,253}$)([a-z0-9](-?[a-z0-9])*\.)+[a-z]{2,}$/i.test(a.replace(/^https:\/\//i, '')) ? a.replace(/^https:\/\//i, '') : null;
+  if (t === 'o') {
+    // URL complète acceptée (https://client.odoo.com/odoo/...) : on ne garde que le nom de domaine
+    let h = a; try { h = new URL(/^https?:\/\//i.test(a) ? a : 'https://' + a).hostname; } catch(e){ return null; }
+    return /^(?=.{4,253}$)([a-z0-9](-?[a-z0-9])*\.)+[a-z]{2,}$/i.test(h) ? h.toLowerCase() : null;
+  }
   const m = a.match(/^(?:(https?):\/\/)?([\d.]+)(?::(\d{1,5}))?$/i);
   if (!m || !PRIV(m[2]) || (m[3] && +m[3] > 65535)) return null;
   if (t === 'p' && m[1] && m[1].toLowerCase() !== 'https') return null;
@@ -148,7 +162,7 @@ function sanitize(c){
     if (!d || !Object.hasOwn(TYPES, d.t)) return null;
     const a = validAddr(d.t, d.a); return a ? {t: d.t, n: str(d.n, 40), a} : null;
   }).filter(Boolean);
-  return devices.length ? {site: str(c.site, 60), wifi: str(c.wifi, 60), devices} : null;
+  return devices.length ? {site: str(c.site, 60), wifi: str(c.wifi, 60), extra: str(c.extra, 120), devices} : null;
 }
 let mem = null;
 function loadConfig(){
@@ -189,30 +203,61 @@ function epos(ip, inner){
   });
 }
 
-/* ---------- textes d'aide (repris du guide de première ligne) ---------- */
-const wifi = () => cfg?.wifi ? `Vérifiez que la tablette est bien sur le Wi-Fi « ${esc(cfg.wifi)} » (Paramètres → Wi-Fi).` : 'Vérifiez que la tablette est sur le Wi-Fi de la caisse, pas sur le Wi-Fi invités (Paramètres → Wi-Fi).';
+/* ---------- parcours guidés (repris du guide de première ligne) ---------- */
+const WIFI_Q = () => cfg?.wifi ? `La tablette est-elle connectée au Wi-Fi « ${esc(cfg.wifi)} » ? (Paramètres → Wi-Fi)` : 'La tablette est-elle connectée au Wi-Fi de la caisse, et pas au Wi-Fi invités ? (Paramètres → Wi-Fi)';
+const WIFI_FIX = () => `Ouvrez Paramètres → Wi-Fi sur la tablette et connectez-la au ${cfg?.wifi ? `Wi-Fi « ${esc(cfg.wifi)} »` : 'Wi-Fi de la caisse'}. Conseil : « oubliez » le Wi-Fi invités pour qu'elle n'y bascule plus seule.`;
+const REBOOT = 'Éteignez l\'imprimante, attendez 10 secondes, rallumez-la, puis attendez 1 minute.';
+const LNA_FIX = 'Dans Chrome, appuyez sur l\'icône à gauche de l\'adresse → « Autorisations » ou « Paramètres du site » → « Appareils du réseau local » → « Autoriser » (le nom peut varier légèrement). Faites la même chose sur la page de la caisse Odoo.';
+/* Types d'étape : ask (oui / non), do (action puis retest de l'appareil), step (lecture sans retest), input (saisie), end (support). */
+const NODES = {
+  // imprimante qui ne répond pas
+  power:   {t:'ask', s:'Voyant bleu Power allumé fixe ?', photo:'voyants', text:'Regardez l\'avant de l\'imprimante : le voyant bleu <b>Power</b> est-il allumé fixe ?', yes:'net', no:'plug'},
+  plug:    {t:'do', s:'Alimentation vérifiée', photo:'arriere', text:'Vérifiez que le câble d\'alimentation est enfoncé à fond côté imprimante et côté prise, et que l\'imprimante est allumée.', next:'net'},
+  net:     {t:'ask', s:'Voyant réseau allumé ou clignotant ?', photo:'voyants', text:'Regardez le voyant <b>réseau</b> (bleu, à l\'avant) : est-il allumé ou clignote-t-il ?', yes:'wifi', no:'cable'},
+  cable:   {t:'do', s:'Câble réseau vérifié', photo:'arriere', text:'Vérifiez que le câble réseau est clipsé des deux côtés : à l\'arrière de l\'imprimante et sur le switch ou la box. Si possible, essayez un autre câble ou une autre prise du switch.', next:'wifi'},
+  wifi:    {t:'ask', s:'Tablette sur le bon Wi-Fi ?', text: WIFI_Q, yes:'reboot', no:'wifiFix'},
+  wifiFix: {t:'do', s:'Tablette remise sur le bon Wi-Fi', text: WIFI_FIX, next:'reboot'},
+  reboot:  {t:'do', s:'Imprimante redémarrée', text: REBOOT, next:'ticket'},
+  ticket:  {t:'step', s:'Ticket de diagnostic imprimé', photo:'ticket', label:'J\'ai le ticket', next:'ipq',
+            text:'L\'adresse de l\'imprimante a peut-être changé. Imprimez son ticket de diagnostic :<ol><li>Ouvrez le capot du papier.</li><li>Maintenez le bouton <b>Feed</b> appuyé et allumez l\'imprimante.</li><li>Toujours en maintenant Feed, refermez le capot, puis relâchez : un menu s\'imprime.</li><li>Appuyez 4 fois brièvement sur Feed (« Network diagnostic »).</li><li>Appuyez 1 fois longuement sur Feed : le ticket de diagnostic sort.</li></ol>'},
+  ipq:     {t:'ask', s:'Adresse du ticket identique ?', text: d => `Le ticket indique-t-il l'adresse <b>${esc(hostOf(d.a))}</b> ?`, yes:'endSame', no:'ipIn'},
+  ipIn:    {t:'input', s:'Adresse sur le ticket', text:'Recopiez l\'adresse IP indiquée sur le ticket. Ne la modifiez pas vous-même dans Odoo.', label:'Adresse sur le ticket (ex. 192.168.1.73)', next:'endDiff'},
+  endSame: {t:'end', text:'L\'imprimante a la bonne adresse mais ne répond pas : c\'est sans doute un conflit d\'adresse ou un réglage réseau. Envoyez le message au support.'},
+  endDiff: {t:'end', text:'L\'imprimante a changé d\'adresse. Ne modifiez rien vous-même : envoyez le message au support, il contient les deux adresses.'},
+  // connexion refusée (certificat ou autorisation)
+  open:    {t:'do', s:'Page de l\'imprimante ouverte', open:true, text:'Appuyez sur « Ouvrir l\'imprimante ».<ol><li>Si Chrome affiche un avertissement : « Paramètres avancés » puis « Continuer vers le site ». C\'est normal, et nécessaire pour que la caisse puisse imprimer.</li><li>Si Chrome demande l\'accès aux appareils du réseau local : « Autoriser ».</li><li>Revenez ensuite sur cette page.</li></ol>', next:'epson'},
+  epson:   {t:'ask', s:'Page Epson affichée ?', text:'Une page Epson s\'est-elle affichée ?', yes:'lna', no:'ticket'},
+  lna:     {t:'do', s:'Autorisation réseau local donnée', text: LNA_FIX, next:'endLna'},
+  endLna:  {t:'end', text:'Chrome bloque toujours l\'accès à l\'appareil. Envoyez le message au support.'},
+  // état de l'imprimante
+  paper:   {t:'do', s:'Rouleau remis', photo:'papier', text:'Ouvrez le capot, remettez un rouleau de papier et refermez le capot jusqu\'au clic.', next:'paper2'},
+  paper2:  {t:'do', s:'Rouleau repositionné', photo:'papier', text:'Ouvrez à nouveau le capot : vérifiez que le rouleau est bien posé et que le papier dépasse un peu, puis refermez fermement.', next:'endHw'},
+  cover:   {t:'do', s:'Capot refermé', text:'Refermez le capot fermement, jusqu\'au clic.', next:'jam'},
+  jam:     {t:'do', s:'Papier coincé retiré', photo:'papier', text:'Ouvrez le capot, retirez le papier coincé ou froissé, remettez le rouleau et refermez jusqu\'au clic. Si le capot ne s\'ouvre pas, éteignez et rallumez d\'abord l\'imprimante.', next:'reboot2'},
+  reboot2: {t:'do', s:'Imprimante redémarrée', text: REBOOT, next:'endHw'},
+  endHw:   {t:'end', text:'L\'imprimante reste en erreur. Prenez une photo de ses voyants et envoyez le message au support.'},
+  endWrong:{t:'end', text:'Cette adresse répond, mais ce n\'est pas (ou plus) l\'imprimante attendue. Envoyez le message au support.'},
+  // boîte noire
+  bCable:  {t:'ask', s:'Câbles de la boîte noire branchés ?', photo:'boite', text:'Les câbles réseau et alimentation de la boîte noire sont-ils bien branchés, des deux côtés ?', yes:'bWifi', no:'bFix'},
+  bFix:    {t:'do', s:'Câbles de la boîte noire rebranchés', photo:'boite', text:'Branchez l\'alimentation et clipsez le câble réseau côté boîte noire et côté switch ou box.', next:'bWifi'},
+  bWifi:   {t:'ask', s:'Tablette sur le bon Wi-Fi ?', text: WIFI_Q, yes:'bReboot', no:'bWifiFix'},
+  bWifiFix:{t:'do', s:'Tablette remise sur le bon Wi-Fi', text: WIFI_FIX, next:'bReboot'},
+  bReboot: {t:'do', s:'Boîte noire redémarrée', text:'Redémarrez la boîte noire : débranchez son alimentation 10 secondes, rebranchez-la et attendez 2 minutes.', next:'endBox'},
+  bOpen:   {t:'do', s:'Page de la boîte noire ouverte', open:true, text:'Appuyez sur « Ouvrir l\'appareil ». Si Chrome affiche un avertissement : « Paramètres avancés » puis « Continuer vers le site ». S\'il demande l\'accès aux appareils du réseau local : « Autoriser ». Revenez ensuite ici.', next:'bPage'},
+  bPage:   {t:'ask', s:'Page de la boîte noire affichée ?', text:'Une page s\'est-elle affichée ?', yes:'lna', no:'endBox'},
+  endBox:  {t:'end', text:'La boîte noire ne répond toujours pas. Prenez une photo de ses voyants et envoyez le message au support.'},
+  // serveur Odoo / Internet
+  oWifi:   {t:'ask', s:'Tablette sur le bon Wi-Fi ?', text: WIFI_Q, yes:'oNet', no:'oWifiFix'},
+  oWifiFix:{t:'do', s:'Tablette remise sur le bon Wi-Fi', text: WIFI_FIX, next:'oNet'},
+  oNet:    {t:'ask', s:'Autres appareils avec Internet ?', text:'D\'autres appareils du restaurant (un téléphone sur le même Wi-Fi, un PC) ont-ils Internet ?', yes:'endOdoo', no:'oBox'},
+  oBox:    {t:'do', s:'Box Internet redémarrée', text:'Redémarrez la box Internet : débranchez-la 30 secondes, rebranchez-la et attendez qu\'elle ait complètement redémarré (3 à 5 minutes).', next:'endNet'},
+  endOdoo: {t:'end', text:'Internet fonctionne mais la base Odoo ne répond pas depuis la tablette. Envoyez le message au support.'},
+  endNet:  {t:'end', text:'Il n\'y a pas d\'Internet sur le site : contactez votre fournisseur d\'accès, et prévenez le support.'}
+};
+const START = {noResp:'power', blocked:'open', lna:'lna', paper:'paper', cover:'cover', cutter:'jam', error:'reboot2', wrong:'endWrong', boxNoResp:'bCable', boxBlocked:'bOpen', odoo:'oWifi'};
+const PHOTO = k => k ? `<img class="ph" src="photos/${k}.jpg" alt="">` : '';
 const HELP = {
-  noResp: d => [
-    `Vérifiez que ${d.t === 'p' ? "l'imprimante" : 'la boîte noire'} est allumée${d.t === 'p' ? ' (voyant bleu Power allumé fixe)' : ''}.`,
-    'Vérifiez que le câble réseau est bien clipsé des deux côtés : sur l\'appareil et sur le switch ou la box.',
-    wifi(),
-    'Éteignez l\'appareil, attendez 10 secondes, rallumez-le, attendez 1 minute puis appuyez sur « Retester ».'],
-  blocked: d => [
-    `Appuyez sur « Ouvrir ${d.t === 'p' ? "l'imprimante" : "l'appareil"} » ci-dessous.`,
-    'Si Chrome affiche un avertissement de sécurité : « Paramètres avancés » puis « Continuer vers le site ». C\'est normal, et nécessaire pour que la caisse puisse imprimer.',
-    'Si Chrome demande l\'accès aux appareils du réseau local : « Autoriser ».',
-    'Revenez sur cette page et appuyez sur « Retester ».',
-    'Si la page ne s\'ouvre pas du tout : l\'adresse a sans doute changé, contactez le support.'],
-  lna: () => [
-    'Chrome bloque l\'accès aux appareils du réseau local.',
-    'Appuyez sur l\'icône à gauche de l\'adresse, en haut de Chrome → « Autorisations » ou « Paramètres du site » → « Appareils du réseau local » → « Autoriser » (le nom peut varier légèrement).',
-    'Faites la même chose sur la page de la caisse Odoo.',
-    'Appuyez sur « Retester ».'],
-  paper: () => ['Ouvrez le capot, remettez un rouleau de papier, refermez bien le capot jusqu\'au clic.'],
-  near: () => ['Le rouleau est presque fini : préparez-en un pour le remplacer bientôt.'],
-  cover: () => ['Refermez bien le capot jusqu\'au clic.', 'Vérifiez qu\'aucun papier n\'est coincé.'],
-  cutter: () => ['Du papier est sans doute coincé au niveau de la coupe : ouvrez le capot, retirez le papier coincé, refermez.', 'Si le capot ne s\'ouvre pas : éteignez l\'imprimante, attendez 10 secondes, rallumez-la.'],
-  error: () => ['Éteignez l\'imprimante, attendez 10 secondes, rallumez-la, puis appuyez sur « Retester ».', 'Si l\'erreur revient, contactez le support.']
+  near: () => ['Le rouleau est presque fini : préparez-en un pour le remplacer bientôt.']
 };
 
 /* ---------- tests ---------- */
@@ -221,25 +266,24 @@ function readStatus(txt){
   if (!x) return null;
   return {success: x.getAttribute('success') === 'true', code: x.getAttribute('code') || '', status: (parseInt(x.getAttribute('status') || '0', 10) >>> 0)};
 }
-async function failure(d, res, lna){
-  if (res.timeout) return {lvl:'bad', state:'Ne répond pas', steps: HELP.noResp(d)};
-  if (lna === 'denied') return {lvl:'bad', state:'Bloqué par Chrome', steps: HELP.lna()};
-  return {lvl:'bad', state:'Connexion refusée', steps: HELP.blocked(d), open:true};
+function failure(d, res, lna){
+  if (res.timeout) return {lvl:'bad', state:'Ne répond pas', flow: d.t === 'p' ? 'noResp' : 'boxNoResp'};
+  if (lna === 'denied') return {lvl:'bad', state:'Bloqué par Chrome', flow:'lna'};
+  return {lvl:'bad', state:'Connexion refusée', flow: d.t === 'p' ? 'blocked' : 'boxBlocked', open:true};
 }
 async function testPrinter(d, lna){
-  const ip = hostOf(d.a);
-  const res = await epos(ip, '');
+  const res = await epos(hostOf(d.a), '');
   if (!res.ok) return failure(d, res, lna);
-  if (res.r.status === 404) return {lvl:'bad', state:'Répond, mais pas comme une imprimante ePOS', steps:['L\'adresse répond mais ce n\'est pas (ou plus) l\'imprimante attendue.', 'Contactez le support.']};
+  if (res.r.status === 404) return {lvl:'bad', state:'Répond, mais pas comme une imprimante ePOS', flow:'wrong'};
   const st = readStatus(await res.r.text());
   if (!st) return {lvl:'warn', state:'Répond (état illisible)', steps:['L\'imprimante répond. Faites un ticket de test pour vérifier.'], print:true};
   const s = st.status, c = st.code;
-  if (c === 'EPTR_REC_EMPTY' || s & 0x80000) return {lvl:'bad', state:'Plus de papier', steps: HELP.paper()};
-  if (c === 'EPTR_COVER_OPEN' || s & 0x20) return {lvl:'bad', state:'Capot ouvert', steps: HELP.cover()};
-  if (c === 'EPTR_AUTOCUTTER' || s & 0x800) return {lvl:'bad', state:'Papier coincé (coupe)', steps: HELP.cutter()};
-  if (c === 'EPTR_MECHANICAL' || c === 'EPTR_UNRECOVERABLE' || s & 0x2400) return {lvl:'bad', state:'Erreur de l\'imprimante', steps: HELP.error()};
-  if (c === 'DeviceNotFound') return {lvl:'bad', state:'Imprimante interne introuvable', steps: HELP.error()};
-  if (s & 0x8 && !(s & 0x2)) return {lvl:'bad', state:'Hors ligne', steps: HELP.error()};
+  if (c === 'EPTR_REC_EMPTY' || s & 0x80000) return {lvl:'bad', state:'Plus de papier', flow:'paper'};
+  if (c === 'EPTR_COVER_OPEN' || s & 0x20) return {lvl:'bad', state:'Capot ouvert', flow:'cover'};
+  if (c === 'EPTR_AUTOCUTTER' || s & 0x800) return {lvl:'bad', state:'Papier coincé (coupe)', flow:'cutter'};
+  if (c === 'EPTR_MECHANICAL' || c === 'EPTR_UNRECOVERABLE' || s & 0x2400) return {lvl:'bad', state:'Erreur de l\'imprimante', flow:'error'};
+  if (c === 'DeviceNotFound') return {lvl:'bad', state:'Imprimante interne introuvable', flow:'error'};
+  if (s & 0x8 && !(s & 0x2)) return {lvl:'bad', state:'Hors ligne', flow:'error'};
   if (s & 0x20000) return {lvl:'warn', state:'OK, papier presque fini', steps: HELP.near(), print:true};
   return {lvl:'ok', state:'OK', print:true};
 }
@@ -250,25 +294,27 @@ async function testBox(d, lna){
   return failure(d, res, lna);
 }
 async function testOdoo(d){
-  const url = `https://${hostOf(d.a)}/web/login`;
-  const res = await timed(url, {mode:'no-cors'});
-  if (res.ok) return {lvl:'ok', state:'Joignable'};
-  return {lvl:'bad', state:'Injoignable', steps:['La tablette n\'arrive pas à joindre la base Odoo.', 'Vérifiez la connexion Internet du site (box allumée, autres appareils connectés ?).', wifi()]};
+  const res = await timed(`https://${hostOf(d.a)}/web/login`, {mode:'no-cors'});
+  return res.ok ? {lvl:'ok', state:'Joignable'} : {lvl:'bad', state:'Injoignable', flow:'odoo'};
 }
 
 /* Sur iPad, Safari bloque l'accès direct aux appareils du réseau local : c'est Printer POS Bridge qui imprime. */
 const IPAD = d => ({lvl:'warn', state:'Non testable depuis un iPad', steps: d.t === 'p'
   ? ['Sur iPad, le navigateur ne peut pas contacter l\'imprimante directement : c\'est l\'app Printer POS Bridge qui s\'en charge.', 'Ouvrez Printer POS Bridge et vérifiez que l\'imprimante y apparaît comme connectée.', 'Pour tester l\'imprimante elle-même, lancez ce test depuis une tablette Android ou un PC du même réseau.']
   : ['Sur iPad, le navigateur ne peut pas contacter la boîte noire directement.', 'Lancez ce test depuis une tablette Android ou un PC du même réseau, ou suivez la fiche « Boîte noire » du guide (voyants).']});
+async function testDev(d, lna){
+  try { return IOS && d.t !== 'o' ? IPAD(d) : await (d.t === 'p' ? testPrinter(d, lna) : d.t === 'b' ? testBox(d, lna) : testOdoo(d)); }
+  catch(e){ return {lvl:'bad', state:'Erreur du test', flow:'error'}; }
+}
 
 /* ---------- environnement ---------- */
 async function envChecks(lna){
   const rows = [];
-  const ua = navigator.userAgent, android = /Android/i.test(ua), ios = IOS;
+  const ua = navigator.userAgent, android = /Android/i.test(ua);
   const cv = (ua.match(/Chrome\/(\d+)/) || [])[1];
   // Internet + heure : on interroge le serveur de cette page
   const r = await timed(location.pathname + '?t=' + Date.now(), {method:'HEAD'});
-  if (!navigator.onLine || !r.ok) rows.push({k:'Internet', lvl:'bad', v:'Pas de connexion Internet depuis la tablette. ' + wifi().replace(/<[^>]+>/g,'')});
+  if (!navigator.onLine || !r.ok) rows.push({k:'Internet', lvl:'bad', v:'Pas de connexion Internet depuis la tablette. Vérifiez le Wi-Fi de la tablette et la box Internet.'});
   else {
     rows.push({k:'Internet', lvl:'ok', v:'Connecté'});
     const dh = r.r.headers.get('Date');
@@ -284,60 +330,115 @@ async function envChecks(lna){
     rows.push(android && v < 142
       ? {k:'Chrome', lvl:'bad', v:`Version ${v} : trop ancienne (minimum 142). Mettez Chrome à jour depuis le Play Store.`}
       : {k:'Navigateur', lvl:'ok', v:`Chrome ${v}`});
-  } else rows.push({k:'Navigateur', lvl:'ok', v: ios ? 'iPad / Safari' : 'Autre navigateur'});
-  if (lna !== 'inconnu') rows.push({k:'Réseau local', lvl: lna === 'denied' ? 'bad' : 'ok', v: lna === 'granted' ? 'Autorisé' : lna === 'denied' ? 'Refusé dans Chrome (voir les étapes ci-dessus)' : 'Chrome demandera l\'autorisation : appuyez sur « Autoriser »'});
+  } else rows.push({k:'Navigateur', lvl:'ok', v: IOS ? 'iPad / Safari' : 'Autre navigateur'});
+  if (lna !== 'inconnu') rows.push({k:'Réseau local', lvl: lna === 'denied' ? 'bad' : 'ok', v: lna === 'granted' ? 'Autorisé' : lna === 'denied' ? 'Refusé dans Chrome' : 'Chrome demandera l\'autorisation : appuyez sur « Autoriser »'});
   return rows;
 }
 
-/* ---------- affichage ---------- */
-let last = [];
+/* ---------- état et affichage ---------- */
+let results = [], envRows = [], guides = [], busy = false;
+const txt = (v, d) => typeof v === 'function' ? v(d) : v;
+const plain = h => h.replace(/<li>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+function syncGuide(i){
+  const r = results[i], g = guides[i];
+  if (r?.lvl === 'bad' && r.flow) {
+    if (!g || g.flow !== r.flow || g.solved) {
+      const log = g ? [...g.log, g.solved ? '' : `Nouveau problème : ${r.state}`].filter(Boolean) : [];
+      guides[i] = {flow: r.flow, node: START[r.flow], k: 1, log};
+    }
+  } else if (g && !g.solved && r && r.lvl !== 'bad') { g.solved = true; if (!g.log.at(-1)?.endsWith(r.state)) g.log.push(`Résultat : ${r.state}`); }
+}
+function guideHTML(d, i){
+  const g = guides[i], n = NODES[g.node];
+  const what = d.t === 'p' ? "l'imprimante" : "l'appareil";
+  let ctl = '';
+  if (n.t === 'ask') ctl = `<button data-g="${i}" data-a="yes" class="primary">Oui</button><button data-g="${i}" data-a="no">Non</button>`;
+  if (n.t === 'do') ctl = `${n.open ? `<a class="btn" href="https://${esc(hostOf(d.a))}/" target="_blank" rel="noopener">Ouvrir ${what}</a>` : ''}<button data-g="${i}" data-a="done" class="primary">C'est fait, retester</button>`;
+  if (n.t === 'step') ctl = `<button data-g="${i}" data-a="next" class="primary">${esc(n.label)}</button>`;
+  if (n.t === 'input') ctl = `<input id="gin-${i}" inputmode="decimal" autocomplete="off" aria-label="${esc(n.label)}" placeholder="${esc(n.label)}"><button data-g="${i}" data-a="input" class="primary">Valider</button>`;
+  if (n.t === 'end') ctl = `<a class="btn wa" href="${esc(waHref())}" target="_blank" rel="noopener">Envoyer au support (WhatsApp)</a><button data-g="${i}" data-a="restart">Recommencer le parcours</button>`;
+  return `<div class="guide${n.t === 'end' ? ' end' : ''}"><div class="gk">${n.t === 'end' ? 'Support' : 'Étape ' + g.k}</div>
+    <div class="gt">${txt(n.text, d)}</div>${PHOTO(n.photo)}<div class="acts">${ctl}</div></div>`;
+}
 function card(d, r, i){
   const name = `${TYPES[d.t]}${d.n ? ' · ' + esc(d.n) : ''}`;
   if (!r) return `<div class="card res"><span class="dot run"></span><div><h3>${name}</h3><span class="mute">Test en cours…</span></div></div>`;
-  const acts = [];
-  if (r.open) acts.push(`<a class="btn" href="https://${esc(hostOf(d.a))}/" target="_blank" rel="noopener">Ouvrir ${d.t === 'p' ? "l'imprimante" : "l'appareil"}</a>`);
+  const g = guides[i], acts = [];
   if (r.print) acts.push(`<button data-print="${i}">Imprimer un ticket de test</button>`);
-  if (r.lvl !== 'ok') acts.push(`<button data-retest="1">Retester</button>`);
+  if (r.lvl === 'warn') acts.push(`<button data-one="${i}">Retester</button>`);
+  const body = r.lvl === 'bad' && g && !g.solved ? guideHTML(d, i)
+    : `${g?.solved ? `<p class="solved">Réglé ✓${r.print ? ' Imprimez un ticket de test pour confirmer.' : ''}</p>` : ''}
+       ${r.steps ? `<ol>${r.steps.map(s => `<li>${s}</li>`).join('')}</ol>` : ''}
+       ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}`;
   return `<div class="card res"><span class="dot ${r.lvl}"></span><div>
-    <h3>${name}</h3><span class="state ${r.lvl}">${esc(r.state)}</span> <span class="mute">${esc(hostOf(d.a))}</span>
-    ${r.steps ? `<ol>${r.steps.map(s => `<li>${s}</li>`).join('')}</ol>` : ''}
-    ${r.msg ? `<p>${esc(r.msg)}</p>` : ''}
-    ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}</div></div>`;
+    <h3>${name}</h3><span class="state ${r.lvl}">${esc(r.state)}</span> <span class="mute">${esc(hostOf(d.a))}</span>${body}</div></div>`;
 }
-function summary(results, envRows){
-  const bad = results.filter(r => r.lvl === 'bad').length + envRows.filter(r => r.lvl === 'bad').length;
-  if (bad) return `<div class="card big bad"><h2>${bad === 1 ? 'Un problème trouvé' : bad + ' problèmes trouvés'}</h2><p>Suivez les étapes de l'appareil en rouge, une à la fois, puis appuyez sur « Retester ».</p></div>`;
+function summary(){
+  const bad = results.filter(r => r?.lvl === 'bad').length + envRows.filter(r => r.lvl === 'bad').length;
+  if (bad) return `<div class="card big bad"><h2>${bad === 1 ? 'Un problème trouvé' : bad + ' problèmes trouvés'}</h2><p>Suivez le guide de chaque appareil en rouge : une étape à la fois, la page reteste l'appareil après chaque action.</p></div>`;
   return `<div class="card big ok"><h2>Tout répond</h2><p>Si la caisse n'imprime toujours pas :</p><ol style="margin:6px 0;padding-left:22px">
     <li>Terminez la vente en cours, fermez complètement Chrome et relancez la caisse.</li>
     <li>Toujours rien : dans Chrome ⋮ → Historique → Effacer les données de navigation → période « Toutes les périodes » → cochez <b>uniquement</b> « Images et fichiers en cache » (pas les cookies) → Effacer. Relancez la caisse.</li>
     <li>Toujours rien : contactez le support ci-dessous.</li></ol></div>`;
 }
-function waLink(results, envRows){
-  const lines = [`Caisse OK ? – ${cfg?.site || 'site'}`, new Date().toLocaleString('fr-BE'), ''];
-  cfg.devices.forEach((d, i) => { const r = results[i]; lines.push(`${TYPES[d.t]}${d.n ? ' ' + d.n : ''} (${hostOf(d.a)}) : ${r ? r.state : '?'}`); });
+function waHref(){
+  const lines = [`Caisse OK ? – ${cfg?.site || 'site'}`, new Date().toLocaleString('fr-BE')];
+  if (cfg.extra) lines.push(`Équipements particuliers : ${cfg.extra}`);
+  lines.push('');
+  cfg.devices.forEach((d, i) => {
+    const r = results[i];
+    lines.push(`${TYPES[d.t]}${d.n ? ' ' + d.n : ''} (${hostOf(d.a)}) : ${r ? r.state : '?'}`);
+    (guides[i]?.log || []).forEach(l => lines.push('  - ' + l));
+  });
+  if (envRows.length) lines.push('');
   envRows.forEach(r => lines.push(`${r.k} : ${r.v}`));
   lines.push('', navigator.userAgent);
-  $('#wa').href = `https://wa.me/${SUPPORT}?text=${encodeURIComponent(lines.join('\n'))}`;
+  return `https://wa.me/${SUPPORT}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+function refresh(){
+  $('#results').innerHTML = cfg.devices.map((d, i) => card(d, results[i], i)).join('');
+  if (envRows.length) {
+    $('#summary').innerHTML = summary();
+    $('#wa').href = waHref(); $('#support').hidden = false;
+  }
 }
 async function run(){
+  if (busy) return; busy = true;
   const btn = $('#go'); btn.disabled = true; btn.textContent = 'Test en cours…';
   $('#summary').innerHTML = ''; $('#env').innerHTML = '';
-  const devs = cfg.devices; const results = new Array(devs.length);
-  const paint = () => $('#results').innerHTML = devs.map((d, i) => card(d, results[i], i)).join('');
-  paint();
+  results = new Array(cfg.devices.length); envRows = []; guides = [];
+  refresh();
   const lna = await lnaState();
-  await Promise.all(devs.map(async (d, i) => {
-    try { results[i] = IOS && d.t !== 'o' ? IPAD(d) : await (d.t === 'p' ? testPrinter(d, lna) : d.t === 'b' ? testBox(d, lna) : testOdoo(d)); }
-    catch(e){ results[i] = {lvl:'bad', state:'Erreur du test', msg: String(e)}; }
-    paint();
-  }));
-  const envRows = await envChecks(await lnaState());
-  last = results;
+  await Promise.all(cfg.devices.map(async (d, i) => { results[i] = await testDev(d, lna); syncGuide(i); refresh(); }));
+  envRows = await envChecks(await lnaState());
   $('#env').innerHTML = `<div class="card"><h2 style="font-size:18px">Tablette</h2>${envRows.map(r => `<div class="envrow"><span class="dot ${r.lvl}"></span><b>${esc(r.k)}</b><span>${esc(r.v)}</span></div>`).join('')}</div>`;
-  $('#summary').innerHTML = summary(results, envRows);
-  waLink(results, envRows); $('#support').hidden = false;
-  btn.disabled = false; btn.textContent = 'Retester';
+  refresh();
+  btn.disabled = false; btn.textContent = 'Tout retester'; busy = false;
   $('#summary').scrollIntoView({behavior:'smooth', block:'start'});
+}
+async function retestOne(i){
+  results[i] = await testDev(cfg.devices[i], await lnaState());
+}
+async function onGuide(i, a, btn){
+  const g = guides[i], n = NODES[g.node], d = cfg.devices[i];
+  const go = id => { g.node = id; g.k++; };
+  if (a === 'yes' || a === 'no') { g.log.push(`${n.s} → ${a === 'yes' ? 'Oui' : 'Non'}`); go(n[a]); }
+  else if (a === 'next') { g.log.push(n.s); go(n.next); }
+  else if (a === 'input') {
+    const v = ($('#gin-' + i).value || '').replace(/[^\d.]/g, '').slice(0, 15);
+    if (!v) { $('#gin-' + i).focus(); return; }
+    g.log.push(`${n.s} : ${v}`); go(n.next);
+  }
+  else if (a === 'restart') { g.log.push('Parcours recommencé'); g.node = START[g.flow]; g.k = 1; }
+  else if (a === 'done') {
+    btn.disabled = true; btn.textContent = 'Test en cours…';
+    await retestOne(i);
+    const r = results[i];
+    g.log.push(`${n.s} → ${r.state}`);
+    if (r.lvl === 'bad' && r.flow === g.flow) go(n.next);
+    syncGuide(i);
+  }
+  refresh();
 }
 async function testPrint(i){
   const d = cfg.devices[i];
@@ -345,21 +446,24 @@ async function testPrint(i){
   const res = await epos(hostOf(d.a), `<text align="center"/><text dw="true" dh="true">TEST OK&#10;</text><text dw="false" dh="false">${msg}</text><feed line="3"/><cut type="feed"/>`);
   let ok = false;
   if (res.ok) { const st = readStatus(await res.r.text()); ok = !!st?.success; }
-  last[i] = ok ? {lvl:'ok', state:'Ticket de test envoyé', print:true, steps:['Un ticket « TEST OK » doit sortir. S\'il sort, l\'imprimante fonctionne : relancez la caisse.']}
-               : {lvl:'bad', state:'Le ticket de test a échoué', steps: HELP.error()};
-  $('#results').innerHTML = cfg.devices.map((d, j) => card(d, last[j], j)).join('');
+  if (guides[i]) guides[i].log.push(ok ? 'Ticket de test envoyé' : 'Ticket de test échoué');
+  results[i] = ok ? {lvl:'ok', state:'Ticket de test envoyé', print:true, steps:['Un ticket « TEST OK » doit sortir. S\'il sort, l\'imprimante fonctionne : relancez la caisse.']}
+                  : {lvl:'bad', state:'Le ticket de test a échoué', flow:'error'};
+  syncGuide(i); refresh();
 }
 
 /* ---------- espace installateur ---------- */
+const PH = {p:['Adresse IP', 'IP (ex. 192.168.1.50)'], b:['Adresse IP', 'IP (ex. 192.168.1.60)'], o:['URL de la base de données', 'URL de la base de données']};
+const NM = {p:'Nom (ex. Cuisine)', b:'Nom (facultatif)', o:'Nom (facultatif)'};
 function rowHTML(d = {t:'p', n:'', a:''}){
   return `<div class="row"><select aria-label="Type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${k === d.t ? ' selected' : ''}>${v}</option>`).join('')}</select>
-    <input aria-label="Nom" placeholder="Nom (ex. Cuisine)" value="${esc(d.n)}"><input aria-label="Adresse" placeholder="192.168.1.50" value="${esc(d.a)}" inputmode="url" autocapitalize="off">
+    <input aria-label="Nom" placeholder="${NM[d.t]}" value="${esc(d.n)}"><input aria-label="${PH[d.t][0]}" placeholder="${PH[d.t][1]}" value="${esc(d.a)}" inputmode="url" autocapitalize="off">
     <button aria-label="Supprimer" data-del>✕</button></div>`;
 }
 function showSetup(){
   cfg = loadConfig();
   $('#runView').hidden = true; $('#support').hidden = true; $('#setupView').hidden = false; $('#toSetup').hidden = true;
-  $('#fSite').value = cfg?.site || ''; $('#fWifi').value = cfg?.wifi || '';
+  $('#fSite').value = cfg?.site || ''; $('#fWifi').value = cfg?.wifi || ''; $('#fExtra').value = cfg?.extra || '';
   $('#rows').innerHTML = (cfg?.devices?.length ? cfg.devices : [{t:'p', n:'Caisse', a:''}, {t:'p', n:'Cuisine', a:''}, {t:'b', n:'', a:''}]).map(rowHTML).join('');
 }
 let qrLib;
@@ -376,7 +480,7 @@ async function generate(){
     devices.push({t, n: nI.value.trim().slice(0, 40), a});
   }
   if (bad || !devices.length) { $('#out').hidden = false; $('#link').textContent = bad ? 'Adresse refusée (en rouge) : utilisez une IP locale (192.168.x.x, 10.x.x.x ou 172.16-31.x.x), ou un nom de domaine pour le serveur Odoo.' : 'Ajoutez au moins un appareil.'; $('#qr').innerHTML = ''; return; }
-  const c = {site: $('#fSite').value.trim().slice(0, 60), wifi: $('#fWifi').value.trim().slice(0, 60), devices};
+  const c = {site: $('#fSite').value.trim().slice(0, 60), wifi: $('#fWifi').value.trim().slice(0, 60), extra: $('#fExtra').value.trim().slice(0, 120), devices};
   const url = location.origin + location.pathname + '#c=' + b64e(c);
   $('#out').hidden = false; $('#link').textContent = url; $('#open').href = url;
   const q = $('#qr'); q.innerHTML = '';
@@ -398,11 +502,20 @@ function start(){
 }
 $('#go').addEventListener('click', run);
 $('#results').addEventListener('click', e => {
-  const p = e.target.closest('[data-print]'); if (p) { p.disabled = true; p.textContent = 'Envoi…'; testPrint(+p.dataset.print); }
-  if (e.target.closest('[data-retest]')) run();
+  const p = e.target.closest('[data-print]'); if (p) { p.disabled = true; p.textContent = 'Envoi…'; testPrint(+p.dataset.print); return; }
+  const o = e.target.closest('[data-one]'); if (o) { o.disabled = true; o.textContent = 'Test en cours…'; retestOne(+o.dataset.one).then(() => { syncGuide(+o.dataset.one); refresh(); }); return; }
+  const g = e.target.closest('button[data-g]'); if (g) onGuide(+g.dataset.g, g.dataset.a, g);
 });
+$('#results').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id?.startsWith('gin-')) e.target.nextElementSibling?.click(); });
+// photo absente : on la masque simplement
+$('#results').addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
 $('#toSetup').addEventListener('click', showSetup);
 $('#addRow').addEventListener('click', () => $('#rows').insertAdjacentHTML('beforeend', rowHTML()));
+$('#rows').addEventListener('change', e => {
+  if (e.target.tagName !== 'SELECT') return;
+  const t = e.target.value, [n, a] = e.target.closest('.row').querySelectorAll('input');
+  n.placeholder = NM[t]; a.placeholder = PH[t][1]; a.setAttribute('aria-label', PH[t][0]);
+});
 $('#rows').addEventListener('click', e => { if (e.target.closest('[data-del]')) e.target.closest('.row').remove(); });
 $('#gen').addEventListener('click', generate);
 $('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#link').textContent); $('#copy').textContent = 'Copié ✓'; } catch(e){ $('#copy').textContent = 'Copie impossible : sélectionnez le lien'; } });
